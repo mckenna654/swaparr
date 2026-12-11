@@ -103,6 +103,8 @@ In the Unraid container settings, add:
 
 Alerts are limited to one per channel and kind every 5 minutes.
 
+The watcher talks to Dispatcharr from the container itself. If Dispatcharr's **Settings → Network Access** allows only your home network, add the Docker network too (usually `172.16.0.0/12`), or the watcher records nothing and shows `HTTP Error 403`.
+
 ### Option 2: Python (local development)
 
 1.  **Set Environment Variables**:
@@ -177,7 +179,12 @@ With Docker, run `sh tests/container-check.sh` to build the image and check the 
 
 **Real response shapes.** In Swaparr, open **Server settings → Capture sample data**. It saves one file showing how your Dispatcharr answers, with names, addresses, links and keys replaced by stand-ins. Put it in `tests/fixtures/` and the tests replay it on every push.
 
-**Health check.** The container reports healthy only when its page loads *and* Dispatcharr answers through the proxy, so a wrong URL or API key shows as "unhealthy" in Docker and Unraid.
+**Health check.** The container reports healthy when its page loads *and* Dispatcharr accepts the API key through the proxy, so a wrong URL or API key shows as "unhealthy" in Docker and Unraid. The reason is in the health log: `docker inspect --format '{{json .State.Health}}' swaparr`.
+
+- **Unhealthy, "rejected the API key (HTTP 401)"**: copy the key again from Dispatcharr.
+- **Unhealthy, "could not reach Dispatcharr"**: check `DISPATCHARR_URL` and that Dispatcharr is running. Swaparr turns healthy again on its own once Dispatcharr is back.
+- **Healthy, but the log says "refused this check (HTTP 403)"**: Dispatcharr's **Settings → Network Access** allows only some addresses. Health checks run inside the container, so Dispatcharr sees them as `127.0.0.1`; your phone still works. Before version 1.3.1 this made the container show as unhealthy. If Swaparr itself shows HTTP 403 too, the API key belongs to a user who is not an admin.
+
 With Playwright installed, run `node tests/source-picker.browser.cjs` for mocked browser checks of source selection, saved priority, conflict detection, error recovery, mouse/touch dragging, keyboard access, and mobile layouts. The test uses no live Dispatcharr server. Set `CHROME_PATH` to use an installed Chrome executable; `PLAYWRIGHT_MODULE`, `LUCIDE_SCRIPT`, and `SCREENSHOT_DIR` are optional overrides for local tooling and screenshot output. Documentation screenshots automatically blur channel and provider names.
 
 ## Docker Image

@@ -3,6 +3,41 @@
 Read this first when picking Swaparr up on another device or in another session.
 Update it at the end of every non-trivial session.
 
+## Latest (11 December 2026): health check and Dispatcharr's Network Access
+
+Someone on the Dispatcharr Discord reported the Swaparr container as "unhealthy".
+Reproduced on the Mac (Colima) with the real `ghcr.io/dispatcharr/dispatcharr:latest`
+and the published `swaparr:1.3.0`: when Dispatcharr's **Settings → Network Access → UI**
+allows only the home network (e.g. `192.168.0.0/16`), Dispatcharr answers the health
+check with 403, because that request comes from inside the container and Swaparr
+forwards it as `127.0.0.1`. Phones still work (their own address is forwarded), so the
+app works while Docker says unhealthy. With no Network Access limit, 1.3.0 is healthy.
+
+Branch `claude/healthcheck-network-access` (PR, not merged yet):
+- `healthcheck.sh` reads Dispatcharr's answer. 403 (key accepted, request refused)
+  counts as healthy with a note; 401 wrong key, 429 too many wrong keys, 502/503/504
+  unreachable and timeouts are unhealthy, each with its own message in the health log.
+- wget timeouts (5 s page, 8 s Dispatcharr) and Docker `--timeout=15s
+  --start-period=30s`: a slow Dispatcharr used to be killed at 5 s with no message.
+- README: what each health message means; the watcher needs the Docker network
+  (usually `172.16.0.0/12`) in Network Access, or it records nothing (`HTTP Error 403`).
+- `tests/container-check.sh`: the fake Dispatcharr can answer 403/401/429 on demand.
+
+Verified on 11 December 2026: `sh tests/container-check.sh` PASS (Colima, legacy builder);
+`node --test`: 21 pass, 1 skipped; `python3 -m unittest`: 20 pass. Against real
+Dispatcharr with Network Access limited: old image unhealthy, new image healthy;
+wrong key and wrong URL unhealthy with the new messages (Docker's own health status).
+Dispatcharr answers: wrong/missing key 401, valid key blocked by Network Access 403,
+valid non-admin key 403, admin key 200.
+
+Not verified: the reporter's actual setup (their logs were not seen; Network Access is
+the cause found, not confirmed for them). Not run on Unraid. Not released: merging to
+`main` publishes `ghcr.io/mckenna654/swaparr:latest`, so it waits for Jake.
+
+Next: merge, tag `v1.3.1` and write the release (no front-end files changed, so the
+`?v=` busters stay at 1.3.0). Ask the reporter to run
+`docker inspect --format '{{json .State.Health}}' swaparr` if it is still unhealthy.
+
 ## Current state (27 November 2026)
 
 An ideation run (`docs/ideation/2026-11-27-open-ideation.html`) ranked 7 directions.
