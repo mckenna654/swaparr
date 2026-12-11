@@ -19,12 +19,17 @@ cleanup
 docker network create "$NET" >/dev/null
 
 # A fake Dispatcharr that answers every request with the path and the key it received.
+# Writing a status code to /tmp/status inside it makes it answer with that code
+# instead, the way the real one does for a wrong key (401) or a refused address (403).
 docker run -d --name "$UP" --network "$NET" python:3.12-alpine python -c '
-import http.server, json
+import http.server, json, os
 class H(http.server.BaseHTTPRequestHandler):
     def reply(self):
         body = json.dumps({"path": self.path, "auth": self.headers.get("Authorization"), "channels": []}).encode()
-        self.send_response(200)
+        code = 200
+        if os.path.exists("/tmp/status"):
+            code = int(open("/tmp/status").read().strip() or 200)
+        self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -83,11 +88,25 @@ echo "$events" | grep -q '"last_error": null' || fail "watcher could not read th
 [ "$(code POST /watcher/events)" = 403 ] || fail "watcher accepts writes through nginx"
 docker logs "$APP" 2>&1 | grep -q "watcher started" || fail "no watcher start-up line in the log"
 
-# The health check runs inside the container; give it one try now.
+# The health check runs inside the container; try it against each kind of answer.
+health() { docker exec "$APP" /usr/local/bin/swaparr-healthcheck; }
+answer() { docker exec "$UP" sh -c "echo $1 > /tmp/status"; }
 if docker exec "$APP" sh -c '[ -x /usr/local/bin/swaparr-healthcheck ]'; then
-  docker exec "$APP" /usr/local/bin/swaparr-healthcheck || fail "health check failed with a working Dispatcharr"
+  health >/dev/null || fail "health check failed with a working Dispatcharr"
+  # 403 comes after Dispatcharr accepted the key: Network Access refusing 127.0.0.1.
+  answer 403
+  out=$(health) || fail "health check failed when Dispatcharr's Network Access refused it: $out"
+  echo "$out" | grep -q "Network Access" || fail "403 health message does not mention Network Access: $out"
+  answer 401
+  out=$(health) && fail "health check passed with a wrong API key"
+  echo "$out" | grep -q "DISPATCHARR_API_KEY" || fail "401 health message does not name the key: $out"
+  answer 429
+  health >/dev/null && fail "health check passed while Dispatcharr refused the key"
+  answer 200
+  health >/dev/null || fail "health check did not recover"
   docker stop "$UP" >/dev/null
-  docker exec "$APP" /usr/local/bin/swaparr-healthcheck >/dev/null 2>&1 && fail "health check passed with Dispatcharr down"
+  out=$(health) && fail "health check passed with Dispatcharr down"
+  echo "$out" | grep -q "DISPATCHARR_URL" || fail "down health message does not name the URL: $out"
 fi
 
 echo "PASS: image builds, nginx config valid, allowlist enforced, key stays server-side, watcher answers read-only"

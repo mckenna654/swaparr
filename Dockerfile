@@ -17,7 +17,8 @@ EXPOSE ${NGINX_PORT}
 COPY healthcheck.sh /usr/local/bin/swaparr-healthcheck
 RUN chmod +x /usr/local/bin/swaparr-healthcheck /docker-entrypoint.d/50-start-watcher.sh
 
-# Healthy means Swaparr can do its job: the page loads and Dispatcharr answers
-# through the proxy with the configured key.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+# Healthy means Swaparr can do its job: the page loads and Dispatcharr accepts the
+# configured key through the proxy. A 403 from Dispatcharr's Network Access still
+# counts as healthy (see healthcheck.sh). Each try can take up to 13 s.
+HEALTHCHECK --interval=30s --timeout=15s --start-period=30s --retries=3 \
   CMD /usr/local/bin/swaparr-healthcheck
