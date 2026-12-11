@@ -13,7 +13,8 @@ check with 403, because that request comes from inside the container and Swaparr
 forwards it as `127.0.0.1`. Phones still work (their own address is forwarded), so the
 app works while Docker says unhealthy. With no Network Access limit, 1.3.0 is healthy.
 
-Branch `claude/healthcheck-network-access` (PR, not merged yet):
+Merged in PR 15 and released as **v1.3.1** on 11 December 2026 (tag, GitHub release,
+image `ghcr.io/mckenna654/swaparr:1.3.1` and `latest`). What changed:
 - `healthcheck.sh` reads Dispatcharr's answer. 403 (key accepted, request refused)
   counts as healthy with a note; 401 wrong key, 429 too many wrong keys, 502/503/504
   unreachable and timeouts are unhealthy, each with its own message in the health log.
@@ -31,12 +32,11 @@ Dispatcharr answers: wrong/missing key 401, valid key blocked by Network Access 
 valid non-admin key 403, admin key 200.
 
 Not verified: the reporter's actual setup (their logs were not seen; Network Access is
-the cause found, not confirmed for them). Not run on Unraid. Not released: merging to
-`main` publishes `ghcr.io/mckenna654/swaparr:latest`, so it waits for Jake.
+the cause found, not confirmed for them). Not run on Unraid. No front-end files changed,
+so the `?v=` busters stay at 1.3.0.
 
-Next: merge, tag `v1.3.1` and write the release (no front-end files changed, so the
-`?v=` busters stay at 1.3.0). Ask the reporter to run
-`docker inspect --format '{{json .State.Health}}' swaparr` if it is still unhealthy.
+Next: if the reporter is still unhealthy on 1.3.1, ask them for
+`docker inspect --format '{{json .State.Health}}' swaparr`; the message names the cause.
 
 ## Current state (27 November 2026)
 
